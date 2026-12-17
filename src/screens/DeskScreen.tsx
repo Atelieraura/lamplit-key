@@ -2,7 +2,7 @@ import { Component } from "react";
 import { HapticsService } from "../core/HapticsService.ts";
 import { SaveStore } from "../core/SaveStore.ts";
 import { Transmission } from "../engine/Transmission.ts";
-import type { OutputMode } from "../audio/AudioEngine.ts";
+import { AudioEngine, type OutputMode } from "../audio/AudioEngine.ts";
 
 /** Settings: how the line sounds and feels. */
 export class DeskScreen extends Component<{ store: SaveStore }, { confirm: boolean }> {
@@ -35,8 +35,13 @@ export class DeskScreen extends Component<{ store: SaveStore }, { confirm: boole
           </div>
           <div className="toggle"><span>Tone pitch · {s.toneHz} Hz</span><input className="range" type="range" min={400} max={900} step={10} value={s.toneHz} onChange={(e) => this.set("toneHz", Number(e.target.value))} /></div>
           <div className="toggle"><span>Volume</span><input className="range" type="range" min={0.2} max={1} step={0.05} value={s.volume} onChange={(e) => this.set("volume", Number(e.target.value))} /></div>
+          <div className="toggle"><span>Music</span><button className={`chip${s.music ? " on" : ""}`} onClick={() => this.set("music", !s.music)}>{s.music ? "On" : "Off"}</button></div>
+          <div className="toggle"><span>Music volume</span><input className="range" type="range" min={0.1} max={1} step={0.05} value={s.musicVolume} disabled={!s.music} onChange={(e) => this.set("musicVolume", Number(e.target.value))} /></div>
           <div className="toggle"><span>Room and line ambience</span><button className={`chip${s.ambience ? " on" : ""}`} onClick={() => this.set("ambience", !s.ambience)}>{s.ambience ? "On" : "Off"}</button></div>
           <button className="btn ghost block" onClick={this.test}>Test the line</button>
+          <p className="lede" style={{ fontSize: 12 }}>
+            {AudioEngine.shared.usingFallback ? "Sound source: built in sounds. The recorded sample files could not be loaded." : "Sound source: full sample set."}
+          </p>
         </div>
         <div className="card">
           <div className="eyebrow">Your hand</div>
