@@ -33,7 +33,9 @@ export class AudioEngine {
   private readonly buffers = new Map<string, AudioBuffer[]>();
   private manifest: Manifest | null = null;
   private loopNodes = new Map<string, { src: AudioBufferSourceNode; gain: GainNode }>();
-  private loaded: Promise<void> | null = null;
+  private essentialReady: Promise<void> | null = null;
+  private fullReady: Promise<void> | null = null;
+  private fallbackUsed = false;
   private activeStops: Array<() => void> = [];
   private lastPick = new Map<string, number>();
 
@@ -43,14 +45,42 @@ export class AudioEngine {
     return this.ctx?.state ?? "none";
   }
 
+  /** The shared AudioContext, once unlocked. Music and sound effects live on the same clock and the same output. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  /** The master output node. */
+  get output(): AudioNode | null {
+    return this.master;
+  }
+
   get now(): number {
     return this.ctx?.currentTime ?? 0;
   }
 
-  /** Must be called from a pointer or touch handler. Safe to call many times. */
+  /** Names the game cannot play without. Everything else (ambience, tape, relay) loads in the background. */
+  private static readonly ESSENTIAL = ["sounder-close", "sounder-open", "key-down", "key-up"] as const;
+
+  /** True when the recorded samples were unavailable and built in synthesized sounds are standing in. */
+  get usingFallback(): boolean {
+    return this.fallbackUsed;
+  }
+
+  /** Resolves when the background samples (ambience and extras) have finished loading, whether or not they succeeded. */
+  get full(): Promise<void> {
+    return this.fullReady ?? Promise.resolve();
+  }
+
+  /**
+   * Must be called from a pointer or touch handler. Safe to call many times.
+   * Never fails because of the network: missing or broken sample files fall back to built in sounds, so a player can
+   * always get in. It only throws if the browser has no Web Audio at all.
+   */
   async unlock(): Promise<void> {
     if (!this.ctx) {
-      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) throw new Error("This browser has no Web Audio support.");
       this.ctx = new Ctor({ latencyHint: "interactive" });
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.9;
@@ -63,42 +93,110 @@ export class AudioEngine {
           void this.ctx.resume().catch(() => undefined);
         }
       });
-      this.loaded = this.loadAll();
+      this.begin();
     }
     if (this.ctx.state !== "running") await this.ctx.resume().catch(() => undefined);
     // A one sample silent buffer keeps older iOS versions from leaving the output asleep.
     const kick = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
-    const s = this.ctx.createBufferSource();
-    s.buffer = kick;
-    s.connect(this.ctx.destination);
-    s.start(0);
-    await this.loaded;
+    const src = this.ctx.createBufferSource();
+    src.buffer = kick;
+    src.connect(this.ctx.destination);
+    src.start(0);
+    // Wait for the essential sounds, but never longer than a few seconds on a slow connection.
+    await Promise.race([this.essentialReady, new Promise<void>((ok) => window.setTimeout(ok, 8000))]);
+    this.installFallbacks();
   }
 
   setVolume(v: number): void {
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(Math.min(1, Math.max(0, v)), this.ctx.currentTime, 0.02);
   }
 
-  private async loadAll(): Promise<void> {
-    const res = await fetch(`${this.baseUrl}audio/audio-manifest.json`);
-    this.manifest = (await res.json()) as Manifest;
-    const jobs: Promise<void>[] = [];
-    for (const [name, files] of Object.entries(this.manifest.files)) {
-      jobs.push(
-        Promise.all(files.map((f) => this.decode(f))).then((bufs) => {
-          this.buffers.set(name, bufs);
-        }),
-      );
-    }
-    await Promise.all(jobs);
+  private begin(): void {
+    const jobs = this.fetchManifest().then((manifest) => {
+      this.manifest = manifest;
+      const essential: Promise<void>[] = [];
+      const rest: Promise<void>[] = [];
+      for (const [name, files] of Object.entries(manifest?.files ?? {})) {
+        const job = this.decodeAll(files).then((bufs) => {
+          if (bufs.length) this.buffers.set(name, bufs);
+        });
+        (AudioEngine.ESSENTIAL as readonly string[]).includes(name) ? essential.push(job) : rest.push(job);
+      }
+      return { essential, rest };
+    });
+    this.essentialReady = jobs.then(({ essential }) => Promise.all(essential)).then(() => this.installFallbacks());
+    this.fullReady = jobs.then(({ rest }) => Promise.all(rest)).then(() => this.essentialReady).then(() => undefined);
   }
 
-  private async decode(file: string): Promise<AudioBuffer> {
-    const res = await fetch(`${this.baseUrl}audio/${file}`);
-    const data = await res.arrayBuffer();
+  /** A missing or malformed manifest is not an error, it just means the built in sounds are used. */
+  private async fetchManifest(): Promise<Manifest | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}audio/audio-manifest.json`, { cache: "no-cache" });
+      if (!res.ok) return null;
+      const data = (await res.json()) as Manifest;
+      return data && typeof data === "object" && data.files ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private async decodeAll(files: readonly string[]): Promise<AudioBuffer[]> {
+    const out = await Promise.all(files.map((f) => this.decode(f)));
+    return out.filter((b): b is AudioBuffer => b !== null);
+  }
+
+  private async decode(file: string): Promise<AudioBuffer | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}audio/${file}`);
+      if (!res.ok) return null;
+      const data = await res.arrayBuffer();
+      const ctx = this.ctx as AudioContext;
+      // Safari's callback form is the most compatible across versions.
+      return await new Promise<AudioBuffer | null>((ok) => ctx.decodeAudioData(data, ok, () => ok(null)));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Fills any essential sound that failed to load with a synthesized equivalent, so the game is never silent. */
+  private installFallbacks(): void {
+    if (!this.ctx) return;
+    for (const name of AudioEngine.ESSENTIAL) {
+      if (this.buffers.get(name)?.length) continue;
+      this.buffers.set(name, [this.synth(name), this.synth(name)]);
+      this.fallbackUsed = true;
+    }
+  }
+
+  /** Same physical model as tools/synth/synth_morse.py, in miniature: decaying modes plus a sharp contact noise. */
+  private synth(name: (typeof AudioEngine.ESSENTIAL)[number]): AudioBuffer {
     const ctx = this.ctx as AudioContext;
-    // Safari's callback form is the most compatible across versions.
-    return new Promise<AudioBuffer>((ok, fail) => ctx.decodeAudioData(data, ok, fail));
+    const sr = ctx.sampleRate;
+    const table: Record<string, { modes: [number, number, number][]; noiseTau: number; noiseGain: number }> = {
+      "sounder-close": { modes: [[1220, 1, 0.012], [2930, 0.75, 0.007], [5200, 0.5, 0.0045], [430, 0.55, 0.03], [178, 0.9, 0.03]], noiseTau: 0.0011, noiseGain: 1.3 },
+      "sounder-open": { modes: [[1020, 1, 0.016], [2470, 0.6, 0.009], [4400, 0.35, 0.005], [400, 0.7, 0.036], [158, 1, 0.04]], noiseTau: 0.0011, noiseGain: 0.9 },
+      "key-down": { modes: [[280, 1, 0.022], [1700, 0.45, 0.006], [3400, 0.25, 0.004]], noiseTau: 0.0009, noiseGain: 0.9 },
+      "key-up": { modes: [[2000, 0.7, 0.014], [4000, 0.35, 0.008], [670, 0.4, 0.015]], noiseTau: 0.0007, noiseGain: 0.7 },
+    };
+    const spec = table[name] as { modes: [number, number, number][]; noiseTau: number; noiseGain: number };
+    const len = Math.floor(sr * (name.startsWith("sounder") ? 0.32 : 0.16));
+    const buf = ctx.createBuffer(1, len, sr);
+    const d = buf.getChannelData(0);
+    let prev = 0;
+    let peak = 0;
+    for (let i = 0; i < len; i += 1) {
+      const t = i / sr;
+      let v = 0;
+      for (const [f, a, tau] of spec.modes) v += a * Math.sin(2 * Math.PI * f * (1 + (Math.random() - 0.5) * 0.002) * t) * Math.exp(-t / tau);
+      const n = Math.random() * 2 - 1;
+      v += (n - prev) * 0.5 * spec.noiseGain * Math.exp(-t / spec.noiseTau); // differencing keeps only the bright part
+      prev = n;
+      d[i] = v;
+      peak = Math.max(peak, Math.abs(v));
+    }
+    const k = Math.floor(sr * 0.003);
+    for (let i = 0; i < len; i += 1) d[i] = ((d[i] as number) / (peak || 1)) * 0.85 * (i > len - k ? (len - i) / k : 1);
+    return buf;
   }
 
   /** Round robin with no immediate repeat, so hardware never sounds like a machine gun. */
