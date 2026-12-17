@@ -60,10 +60,13 @@ export class App extends Component<object, State> {
     try {
       await AudioEngine.shared.unlock();
       this.applySettings();
+      // Ambience loops arrive after the essential sounds, so start them once they are ready.
+      void AudioEngine.shared.full.then(() => this.applySettings());
       HapticsService.shared.fire("success");
       this.setState({ ready: true, lighting: false });
-    } catch {
-      this.setState({ lighting: false, error: "The line would not open. Check your connection and try again." });
+    } catch (e) {
+      const why = e instanceof Error ? e.message : "unknown error";
+      this.setState({ lighting: false, error: `The line would not open (${why}). Try again, or open the game in Safari or Chrome.` });
     }
   };
 
