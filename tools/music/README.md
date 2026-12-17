@@ -73,3 +73,18 @@ the game the music is ducked under Morse transmissions, so there is headroom for
 * Longer loops: raise `bars`. Memory use is about 0.5 MB of decoded audio per second of music on a phone, so loops of
   45 to 90 seconds are a good range.
 * Tweaking a sound: open `voices.py`. Every voice has its parameters in the signature and a docstring that says what it is modelling.
+
+## How the game plays the album (`src/audio/MusicEngine.ts`)
+
+The engine is a reconciler: the game only says what it wants (`MusicEngine.shared.request("menu")`,
+`request("l04")`, `setEnabled(false)`) and the engine makes exactly that true.
+
+* The menu theme plays everywhere except inside a level. A level asks for its own id when it opens and for `"menu"` when
+  it closes, however it closes (back button, tab change, level complete).
+* Only one track is ever audible. The old track is faded in 0.45 s and hard stopped on a timer, and only then does the
+  new one start, so two musics never overlap.
+* Turning music off in Settings does the same with no replacement track.
+* A level id with no entry in `music-manifest.json` is silent but still stops the menu theme. Add its track to the
+  manifest (render it with `render.py`) and the level uses it with no code change.
+* `document.documentElement.dataset.music` mirrors the live state, for example `l03` or `menu:fading`, which is what
+  `tools/qa/music_invariants.py` checks.

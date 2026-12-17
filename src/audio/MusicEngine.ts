@@ -13,49 +13,56 @@ interface MusicManifest {
   readonly tracks: Readonly<Record<string, TrackInfo>>;
 }
 
-interface Playing {
+interface Player {
   readonly id: string;
   readonly src: AudioBufferSourceNode;
   readonly gain: GainNode;
+  readonly startedAt: number;
+  retired: boolean;
 }
 
 /**
- * The soundtrack. One looping track at a time: the menu theme everywhere, and a track of its own inside each of
- * the ten levels. Tracks crossfade, so changing tabs never restarts the music and moving between a level and the
- * menu is a slow dissolve rather than a cut.
+ * The soundtrack. Exactly one track is ever audible: the menu theme everywhere, and a track of its own inside each level.
  *
- * Design notes
- *  - Callers only say what they want (`request`). The engine works out whether to fetch, fade or do nothing, and a
- *    token makes sure a slow download can never override a newer request.
- *  - Every track is a perfect loop stored with a short margin on both sides, so the engine loops the interior
- *    (loopStart to loopEnd) and encoder padding at the file edges is never heard.
- *  - Only the playing track is kept decoded, which keeps memory to one buffer on a phone. Files are cached by the
- *    service worker, so coming back to a track is fast.
- *  - Music failing to load is never an error. The game is fully playable without it.
- *  - Music ducks under Morse transmissions (`duck`) so Wren is always clear.
+ * The rules, which hold however fast the player taps, however slow the network is, and however many levels exist:
+ *
+ *  1. The engine is a reconciler. Callers only state what they want (`request`, `setEnabled`). The engine computes the
+ *     single target track and makes the world match it. There is no per-level code anywhere.
+ *  2. Anything that is not the target is retired immediately: a short fade, then a hard stop on a wall clock timer that
+ *     does not depend on the audio clock or on reading AudioParam values (both unreliable in Safari).
+ *  3. A new track only starts after the old one is completely silent. Tracks never overlap, so there is never a moment
+ *     with two musics playing.
+ *  4. A level whose id has no track in the manifest is simply silent: the menu theme still stops. Add a track to the
+ *     manifest later and that level starts using it with no code change.
+ *  5. Music failing to load is never an error. The game is fully playable without it.
+ *  6. Memory: the menu buffer and the current level buffer are kept decoded, everything else is dropped.
+ *
+ * The live state is mirrored to `document.documentElement.dataset.music` (for example "menu" or "l03,menu:fading") so
+ * automated tests can check the rules above on a real browser.
  */
 export class MusicEngine {
   static readonly shared = new MusicEngine();
 
-  private static readonly FADE_IN = 2.4;
-  private static readonly FADE_OUT = 1.8;
+  private static readonly FADE_OUT_MS = 450;
+  private static readonly FADE_IN_S = 1.6;
 
-  private audio: AudioEngine = AudioEngine.shared;
+  private readonly audio: AudioEngine = AudioEngine.shared;
   private bus: GainNode | null = null;
   private duckNode: GainNode | null = null;
   private manifest: Promise<MusicManifest | null> | null = null;
-  private current: Playing | null = null;
-  private buffers = new Map<string, AudioBuffer>();
+  private readonly players = new Set<Player>();
+  private readonly buffers = new Map<string, AudioBuffer>();
   private wanted = "menu";
   private enabled = true;
   private volume = 0.6;
   private started = false;
-  private token = 0;
+  private generation = 0;
+  private quietAt = 0; // performance.now() time when every retired player will be gone
   private readonly baseUrl: string = import.meta.env.BASE_URL;
 
-  /** What the player is hearing, or has asked to hear. Handy for a future now playing label. */
-  get trackId(): string {
-    return this.current?.id ?? this.wanted;
+  /** The track the player should be hearing right now, or null when music is off. */
+  get target(): string | null {
+    return this.enabled ? this.wanted : null;
   }
 
   /** Call once the audio context is unlocked (inside the first tap). */
@@ -68,19 +75,20 @@ export class MusicEngine {
     this.bus.gain.value = this.volume;
     this.duckNode.connect(this.bus).connect(out);
     this.started = true;
-    void this.sync();
+    this.reconcile();
   }
 
-  /** Ask for a track: "menu" or a level id such as "l04". Safe to call as often as you like. */
+  /** Ask for a track: "menu" or any level id. Safe to call as often as you like. */
   request(id: string): void {
+    if (this.wanted === id) return;
     this.wanted = id;
-    void this.sync();
+    this.reconcile();
   }
 
   setEnabled(on: boolean): void {
     if (this.enabled === on) return;
     this.enabled = on;
-    void this.sync();
+    this.reconcile();
   }
 
   setVolume(v: number): void {
@@ -92,7 +100,7 @@ export class MusicEngine {
   /** Lowers the music for `ms` so a Morse transmission sits clearly on top, then lets it swell back. */
   duck(ms: number): void {
     const ctx = this.audio.context;
-    if (!this.duckNode || !ctx || !this.current) return;
+    if (!this.duckNode || !ctx || !this.live()) return;
     const g = this.duckNode.gain;
     const now = ctx.currentTime;
     g.cancelScheduledValues(now);
@@ -100,23 +108,103 @@ export class MusicEngine {
     g.setTargetAtTime(1, now + ms / 1000 + 0.25, 0.5);
   }
 
-  private async sync(): Promise<void> {
-    const ctx = this.audio.context;
-    if (!this.started || !ctx || !this.duckNode) return;
-    const token = ++this.token;
-    if (!this.enabled) {
-      this.fadeOutCurrent();
-      this.buffers.clear();
+  // ------------------------------------------------------------------------------------------ reconciler
+
+  private live(id?: string): Player | undefined {
+    for (const p of this.players) if (!p.retired && (id === undefined || p.id === id)) return p;
+    return undefined;
+  }
+
+  private reconcile(): void {
+    if (!this.started) return;
+    const gen = ++this.generation; // invalidates every load and wait that is still in flight
+    const target = this.target;
+    for (const p of [...this.players]) if (!p.retired && p.id !== target) this.retire(p);
+    if (target === null) {
+      for (const id of [...this.buffers.keys()]) this.buffers.delete(id); // music is off, free the memory
       return;
     }
-    if (this.current?.id === this.wanted) return;
-    const id = this.wanted;
-    const info = (await this.loadManifest())?.tracks[id];
-    if (!info || token !== this.token) return;
-    const buf = await this.load(id, info);
-    if (!buf || token !== this.token) return;
-    this.crossfadeTo(id, buf, info);
+    if (this.live(target)) return;
+    void this.play(target, gen);
   }
+
+  private async play(id: string, gen: number): Promise<void> {
+    const info = (await this.loadManifest())?.tracks[id];
+    if (!info || gen !== this.generation) return; // no track for this level: silence, and the menu theme is already gone
+    const buf = await this.load(id, info);
+    if (!buf || gen !== this.generation) return;
+    const wait = this.quietAt - performance.now();
+    if (wait > 0) {
+      await new Promise<void>((ok) => window.setTimeout(ok, wait));
+      if (gen !== this.generation) return;
+    }
+    this.begin(id, buf, info);
+  }
+
+  private begin(id: string, buf: AudioBuffer, info: TrackInfo): void {
+    const ctx = this.audio.context;
+    if (!ctx || !this.duckNode) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.loopStart = info.loopStart;
+    src.loopEnd = info.loopEnd;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(1, now + MusicEngine.FADE_IN_S);
+    src.connect(gain).connect(this.duckNode);
+    src.start(0, info.loopStart);
+    this.players.add({ id, src, gain, startedAt: now, retired: false });
+    for (const key of [...this.buffers.keys()]) if (key !== id && key !== "menu") this.buffers.delete(key);
+    this.publish();
+  }
+
+  /** Fades a player out quickly and then kills it for certain with a timer that does not depend on the audio clock. */
+  private retire(p: Player): void {
+    p.retired = true;
+    const ctx = this.audio.context;
+    const fade = MusicEngine.FADE_OUT_MS;
+    if (ctx) {
+      const now = ctx.currentTime;
+      // estimate the level we are at instead of reading AudioParam.value, which Safari does not keep current
+      const level = Math.min(1, Math.max(0, (now - p.startedAt) / MusicEngine.FADE_IN_S));
+      try {
+        p.gain.gain.cancelScheduledValues(now);
+        p.gain.gain.setValueAtTime(level, now);
+        p.gain.gain.linearRampToValueAtTime(0, now + fade / 1000);
+        p.src.stop(now + fade / 1000 + 0.05);
+      } catch {
+        /* the hard stop below still runs */
+      }
+    }
+    this.quietAt = Math.max(this.quietAt, performance.now() + fade + 120);
+    window.setTimeout(() => {
+      try {
+        p.src.stop();
+      } catch {
+        /* already stopped */
+      }
+      try {
+        p.gain.gain.cancelScheduledValues(0);
+        p.gain.gain.value = 0;
+        p.src.disconnect();
+        p.gain.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+      this.players.delete(p);
+      this.publish();
+    }, fade + 100);
+    this.publish();
+  }
+
+  private publish(): void {
+    if (typeof document === "undefined") return;
+    document.documentElement.dataset.music = [...this.players].map((p) => p.id + (p.retired ? ":fading" : "")).join(",");
+  }
+
+  // ------------------------------------------------------------------------------------------ loading
 
   private async loadManifest(): Promise<MusicManifest | null> {
     this.manifest ??= (async () => {
@@ -148,42 +236,6 @@ export class MusicEngine {
       return buf;
     } catch {
       return null;
-    }
-  }
-
-  private crossfadeTo(id: string, buf: AudioBuffer, info: TrackInfo): void {
-    const ctx = this.audio.context;
-    if (!ctx || !this.duckNode) return;
-    const now = ctx.currentTime;
-    this.fadeOutCurrent();
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    src.loopStart = info.loopStart;
-    src.loopEnd = info.loopEnd;
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(1, now + MusicEngine.FADE_IN);
-    src.connect(gain).connect(this.duckNode);
-    // Start inside the loop region at a random point, so returning to a track never always begins at bar one.
-    src.start(0, info.loopStart + Math.random() * 0.01);
-    this.current = { id, src, gain };
-    for (const key of [...this.buffers.keys()]) if (key !== id) this.buffers.delete(key); // keep one decoded track
-  }
-
-  private fadeOutCurrent(): void {
-    const ctx = this.audio.context;
-    const cur = this.current;
-    if (!ctx || !cur) return;
-    this.current = null;
-    const now = ctx.currentTime;
-    cur.gain.gain.cancelScheduledValues(now);
-    cur.gain.gain.setValueAtTime(cur.gain.gain.value, now);
-    cur.gain.gain.linearRampToValueAtTime(0, now + MusicEngine.FADE_OUT);
-    try {
-      cur.src.stop(now + MusicEngine.FADE_OUT + 0.1);
-    } catch {
-      /* already stopped */
     }
   }
 }
