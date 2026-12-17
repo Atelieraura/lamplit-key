@@ -1,0 +1,57 @@
+{
+  "sampleRate": 44100,
+  "loops": [
+    "amb-line",
+    "amb-radio",
+    "amb-room"
+  ],
+  "files": {
+    "sounder-close": [
+      "sounder-close-1.m4a",
+      "sounder-close-2.m4a",
+      "sounder-close-3.m4a",
+      "sounder-close-4.m4a",
+      "sounder-close-5.m4a"
+    ],
+    "sounder-open": [
+      "sounder-open-1.m4a",
+      "sounder-open-2.m4a",
+      "sounder-open-3.m4a",
+      "sounder-open-4.m4a",
+      "sounder-open-5.m4a"
+    ],
+    "key-down": [
+      "key-down-1.m4a",
+      "key-down-2.m4a",
+      "key-down-3.m4a",
+      "key-down-4.m4a"
+    ],
+    "key-up": [
+      "key-up-1.m4a",
+      "key-up-2.m4a",
+      "key-up-3.m4a",
+      "key-up-4.m4a"
+    ],
+    "relay": [
+      "relay-1.m4a",
+      "relay-2.m4a",
+      "relay-3.m4a"
+    ],
+    "lamp": [
+      "lamp.m4a"
+    ],
+    "tape": [
+      "tape-1.m4a",
+      "tape-2.m4a"
+    ],
+    "amb-line": [
+      "amb-line.m4a"
+    ],
+    "amb-radio": [
+      "amb-radio.m4a"
+    ],
+    "amb-room": [
+      "amb-room.m4a"
+    ]
+  }
+}

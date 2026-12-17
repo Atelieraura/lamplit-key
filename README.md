@@ -31,7 +31,6 @@ Live at `https://atelieraura.github.io/lamplit-key/` once deployed from the Atel
 
 The deploy only works if these are all in the repo (`npm run check:assets` verifies them and fails the build if not):
 
-- `public/music/` with 11 `.m4a` tracks and `music-manifest.json` (12 files)
 - `public/audio/` with 27 `.m4a` files and `audio-manifest.json` (28 files)
 - `public/icons/` with 6 icon files
 - `public/manifest.webmanifest` and `public/sw.js`

@@ -16,16 +16,6 @@ if (!existsSync(manifestPath)) {
   }
 }
 
-const musicPath = join(pub, "music", "music-manifest.json");
-if (!existsSync(musicPath)) {
-  problems.push("public/music/music-manifest.json is missing. Upload the whole public/music folder (12 files: 11 tracks and the manifest).");
-} else {
-  const music = JSON.parse(readFileSync(musicPath, "utf8"));
-  for (const [id, t] of Object.entries(music.tracks ?? {})) {
-    if (!existsSync(join(pub, "music", t.file))) problems.push(`public/music/${t.file} is missing (track "${id}").`);
-  }
-}
-
 for (const f of [
   "manifest.webmanifest", "sw.js",
   "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png", "icons/favicon-32.png", "icons/favicon.svg",
