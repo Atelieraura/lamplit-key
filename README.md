@@ -9,7 +9,8 @@ Live at `https://atelieraura.github.io/lamplit-key/` once deployed from the Atel
 - **Primer.** Learn each character on a typewriter keyboard, send it on a straight key, then read it back from its shape. Characters unlock one at a time in Koch order.
 - **Ear.** Five stages of pure listening: long or short, single letters, groups, words, sentences. A difficulty director keeps success near 85 percent.
 - **The Line.** Ten escape levels. Wren, the station mind, speaks only in Morse.
-- **Desk.** Sound mode, pitch, volume, key speed, haptics.
+- **Desk.** Sound mode, pitch, volume, music on or off and music volume, key speed, haptics.
+- **Soundtrack.** An 11 track dark ambient album: a menu theme that plays everywhere outside the levels, and one track per level. Procedural, with full source in `tools/music`.
 
 ## Commands
 
@@ -17,6 +18,7 @@ Live at `https://atelieraura.github.io/lamplit-key/` once deployed from the Atel
 - `npm run dev`
 - `npm test`
 - `npm run build` (typecheck, tests, production build)
+- `npm run music` re-renders the 11 track album from `tools/music` (see `tools/music/README.md`; needs numpy, scipy, ffmpeg)
 - `npm run audio` regenerates every hardware sound (`tools/synth/synth_morse.py`; needs numpy, scipy, ffmpeg)
 - `python3 tools/icons/make_icons.py` regenerates the app icons (needs Pillow)
 

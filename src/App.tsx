@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { AudioEngine } from "./audio/AudioEngine.ts";
+import { MusicEngine } from "./audio/MusicEngine.ts";
 import { HapticsService } from "./core/HapticsService.ts";
 import { SaveStore } from "./core/SaveStore.ts";
 import { DeskScreen } from "./screens/DeskScreen.tsx";
@@ -46,6 +47,8 @@ export class App extends Component<object, State> {
     const s = this.store.snapshot.settings;
     HapticsService.shared.setEnabled(s.haptics);
     AudioEngine.shared.setVolume(s.volume);
+    MusicEngine.shared.setVolume(s.musicVolume);
+    MusicEngine.shared.setEnabled(s.music);
     if (AudioEngine.shared.state !== "none") {
       AudioEngine.shared.setAmbience("amb-room", s.ambience ? 0.12 : 0);
       AudioEngine.shared.setAmbience("amb-line", s.ambience ? 0.07 : 0);
@@ -59,6 +62,7 @@ export class App extends Component<object, State> {
     HapticsService.shared.arm();
     try {
       await AudioEngine.shared.unlock();
+      MusicEngine.shared.start();
       this.applySettings();
       // Ambience loops arrive after the essential sounds, so start them once they are ready.
       void AudioEngine.shared.full.then(() => this.applySettings());

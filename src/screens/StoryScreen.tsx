@@ -1,5 +1,6 @@
 import { Component } from "react";
 import { AudioEngine } from "../audio/AudioEngine.ts";
+import { MusicEngine } from "../audio/MusicEngine.ts";
 import { LEVELS, type LevelSpec, type Puzzle } from "../content/levels.ts";
 import { HapticsService } from "../core/HapticsService.ts";
 import { KeyerDecoder } from "../core/KeyerDecoder.ts";
@@ -52,6 +53,7 @@ class LevelPlay extends Component<PlayProps, PlayState> {
   override componentDidMount(): void {
     this.tick = window.setInterval(() => this.feed(this.decoder.tick(performance.now())), 60);
     AudioEngine.shared.setAmbience("amb-radio", this.props.level.noise * 0.5);
+    MusicEngine.shared.request(this.props.level.id); // each level has its own track
   }
 
   override componentWillUnmount(): void {
@@ -59,6 +61,7 @@ class LevelPlay extends Component<PlayProps, PlayState> {
     this.timers.forEach((t) => window.clearTimeout(t));
     Transmission.stop();
     AudioEngine.shared.setAmbience("amb-radio", 0);
+    MusicEngine.shared.request("menu"); // leaving a level, by any route, returns to the menu theme
   }
 
   private later(fn: () => void, ms: number): void {

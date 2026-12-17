@@ -1,0 +1,104 @@
+{
+  "tracks": {
+    "menu": {
+      "file": "menu.m4a",
+      "title": "Rain on Glass",
+      "subtitle": "Menu theme",
+      "bpm": 66,
+      "loopStart": 0.25,
+      "loopEnd": 72.9773,
+      "duration": 73.2273
+    },
+    "l01": {
+      "file": "l01.m4a",
+      "title": "Drip Count",
+      "subtitle": "The Cellar",
+      "bpm": 54,
+      "loopStart": 0.25,
+      "loopEnd": 62.4722,
+      "duration": 62.7222
+    },
+    "l02": {
+      "file": "l02.m4a",
+      "title": "Three Floors Up",
+      "subtitle": "Keypad Landing",
+      "bpm": 72,
+      "loopStart": 0.25,
+      "loopEnd": 53.5833,
+      "duration": 53.8333
+    },
+    "l03": {
+      "file": "l03.m4a",
+      "title": "Hemp and Iron",
+      "subtitle": "Rope Locker",
+      "bpm": 60,
+      "loopStart": 0.25,
+      "loopEnd": 64.25,
+      "duration": 64.5
+    },
+    "l04": {
+      "file": "l04.m4a",
+      "title": "Dead Pump",
+      "subtitle": "Pump Room",
+      "bpm": 78,
+      "loopStart": 0.25,
+      "loopEnd": 49.4808,
+      "duration": 49.7308
+    },
+    "l05": {
+      "file": "l05.m4a",
+      "title": "Breaker",
+      "subtitle": "Colour Switches",
+      "bpm": 84,
+      "loopStart": 0.25,
+      "loopEnd": 45.9643,
+      "duration": 46.2143
+    },
+    "l06": {
+      "file": "l06.m4a",
+      "title": "Relay Hall",
+      "subtitle": "Relay Hall",
+      "bpm": 90,
+      "loopStart": 0.25,
+      "loopEnd": 53.5833,
+      "duration": 53.8333
+    },
+    "l07": {
+      "file": "l07.m4a",
+      "title": "Steam Ladder",
+      "subtitle": "Boiler Stairs",
+      "bpm": 100,
+      "loopStart": 0.25,
+      "loopEnd": 48.25,
+      "duration": 48.5
+    },
+    "l08": {
+      "file": "l08.m4a",
+      "title": "Gallery of Thunder",
+      "subtitle": "Storm Gallery",
+      "bpm": 68,
+      "loopStart": 0.25,
+      "loopEnd": 56.7206,
+      "duration": 56.9706
+    },
+    "l09": {
+      "file": "l09.m4a",
+      "title": "The Great Lamp",
+      "subtitle": "Lamp Room",
+      "bpm": 62,
+      "loopStart": 0.25,
+      "loopEnd": 62.1855,
+      "duration": 62.4355
+    },
+    "l10": {
+      "file": "l10.m4a",
+      "title": "Grey Dawn",
+      "subtitle": "The Harbor Gate",
+      "bpm": 66,
+      "loopStart": 0.25,
+      "loopEnd": 87.5227,
+      "duration": 87.7727
+    }
+  },
+  "album": "The Dark Line (Original Soundtrack)"
+}

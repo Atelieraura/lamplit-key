@@ -45,6 +45,16 @@ export class AudioEngine {
     return this.ctx?.state ?? "none";
   }
 
+  /** The shared AudioContext, once unlocked. Music and sound effects live on the same clock and the same output. */
+  get context(): AudioContext | null {
+    return this.ctx;
+  }
+
+  /** The master output node. */
+  get output(): AudioNode | null {
+    return this.master;
+  }
+
   get now(): number {
     return this.ctx?.currentTime ?? 0;
   }
