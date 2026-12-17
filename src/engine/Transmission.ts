@@ -1,4 +1,5 @@
 import { AudioEngine, type OutputMode } from "../audio/AudioEngine.ts";
+import { MusicEngine } from "../audio/MusicEngine.ts";
 import { MorseCodec } from "../core/MorseCodec.ts";
 import { SignalBus } from "../core/SignalBus.ts";
 import { MessagePlanner, TimingModel } from "../core/Timing.ts";
@@ -39,6 +40,7 @@ export class Transmission {
     };
     const secs = AudioEngine.shared.playMessage(events, opts);
     Transmission.busyUntil = performance.now() + secs * 1000 + 250;
+    MusicEngine.shared.duck(secs * 1000);
     return totalMs;
   }
 
