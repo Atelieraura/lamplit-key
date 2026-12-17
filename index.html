@@ -2,11 +2,35 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <title>Lamplit Key</title>
+    <meta name="description" content="A Morse code game. Learn the alphabet, then learn to hear it." />
+    <meta name="theme-color" content="#0d0806" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Lamplit Key" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%icons/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%icons/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Hanken+Grotesk:wght@400;500;600;700&family=Courier+Prime:wght@400;700&display=swap"
+    />
+    <style>
+      html,body{margin:0;background:#0d0806;height:100%}
+      #boot{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(60% 40% at 50% 38%,rgba(255,180,84,.22),transparent 70%),#0d0806}
+      #boot i{width:14px;height:14px;border-radius:50%;background:#ffb454;box-shadow:0 0 40px 12px rgba(255,180,84,.45)}
+    </style>
   </head>
   <body>
-    <h1>Lamplit Key</h1>
-    <p>Coming soon.</p>
+    <div id="boot"><i></i></div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -26,6 +26,11 @@ export class HapticsService {
     typeof navigator !== "undefined" &&
     (/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
+  /** True on iPhone and iPad, where the overlay switch route is the only way to get a tick. */
+  get needsOverlay(): boolean {
+    return this.isIOS && !this.canVibrate;
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
   }
