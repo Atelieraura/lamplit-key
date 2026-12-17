@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "audio": "python3 tools/synth/synth_morse.py",
-    "build": "npm run typecheck && npm run test && vite build",
+    "music": "python3 tools/music/render.py",
+    "check:assets": "node scripts/check-assets.mjs",
+    "build": "npm run check:assets && npm run typecheck && npm run test && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
