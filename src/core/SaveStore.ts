@@ -8,6 +8,8 @@ export interface Settings {
   volume: number;
   keyWpm: number;
   ambience: boolean;
+  music: boolean;
+  musicVolume: number;
 }
 
 export interface TrainTrack {
@@ -39,7 +41,7 @@ export class SaveStore {
   static fresh(): SaveData {
     return {
       v: 1,
-      settings: { haptics: true, mode: "both", toneHz: 620, volume: 0.9, keyWpm: 10, ambience: true },
+      settings: { haptics: true, mode: "both", toneHz: 620, volume: 0.9, keyWpm: 10, ambience: true, music: true, musicVolume: 0.6 },
       primer: { count: 4, recent: [], items: {} },
       ear: { count: 2, recent: [], items: {}, skill: 0.05, tally: [0, 0, 0, 0, 0], best: [0, 0, 0, 0, 0] },
       story: { solved: {} },
