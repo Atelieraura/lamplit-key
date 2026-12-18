@@ -10,6 +10,7 @@ import { Transmission } from "../engine/Transmission.ts";
 import { MorseKey } from "../ui/MorseKey.tsx";
 import { PaperTape } from "../ui/PaperTape.tsx";
 import { Scene } from "../ui/Scene.tsx";
+import { SignalLamp } from "../ui/SignalLamp.tsx";
 import { TypewriterKeyboard } from "../ui/TypewriterKeyboard.tsx";
 
 const SETS = {
@@ -36,6 +37,10 @@ interface PlayState {
   shake: boolean;
   done: number;
   note: string;
+  /** The briefing card is shown before the first listen, and can be reopened with the i button. */
+  brief: boolean;
+  /** First tap on Exit asks for a second tap, so progress is never lost by accident. */
+  sure: boolean;
 }
 
 /** One level: listen to Wren, solve the step, repeat. Wrong answers never end the level, they only cost stars. */
@@ -47,7 +52,7 @@ class LevelPlay extends Component<PlayProps, PlayState> {
   constructor(props: PlayProps) {
     super(props);
     this.decoder = new KeyerDecoder(props.store.snapshot.settings.keyWpm);
-    this.state = { step: 0, oil: 0, wrong: 0, playing: false, heard: false, order: [], typed: "", pending: "", shake: false, done: 0, note: "" };
+    this.state = { step: 0, oil: 0, wrong: 0, playing: false, heard: false, order: [], typed: "", pending: "", shake: false, done: 0, note: "", brief: true, sure: false };
   }
 
   override componentDidMount(): void {
@@ -75,6 +80,16 @@ class LevelPlay extends Component<PlayProps, PlayState> {
       else if (e.type === "space") this.setState((s) => ({ typed: s.typed + " " }));
     }
   }
+
+  private leave = (): void => {
+    const { sure, heard, step } = this.state;
+    if (!sure && (heard || step > 0)) {
+      this.setState({ sure: true });
+      this.later(() => this.setState({ sure: false }), 2600);
+      return;
+    }
+    this.props.onExit();
+  };
 
   private get step() {
     return this.props.level.steps[this.state.step];
@@ -128,16 +143,16 @@ class LevelPlay extends Component<PlayProps, PlayState> {
     switch (p.kind) {
       case "yesno":
         return (
-          <div className="row" style={{ marginTop: 12 }}>
-            <button className="btn red grow" style={{ minHeight: 58 }} onClick={() => this.answer(false)}>Short, no</button>
-            <button className="btn grow" style={{ minHeight: 58 }} onClick={() => this.answer(true)}>Long, yes</button>
+          <div className="row2">
+            <button className="btn red" style={{ minHeight: 56 }} onClick={() => this.answer(false)}>Short, no</button>
+            <button className="btn" style={{ minHeight: 56 }} onClick={() => this.answer(true)}>Long, yes</button>
           </div>
         );
       case "pick":
         return (
-          <div className="chips">
+          <div className="opts">
             {p.options.map((o) => (
-              <button key={o} className="chip" style={{ minHeight: 54, flex: "1 1 40%" }} onClick={() => this.answer(o)}>{o}</button>
+              <button key={o} className="chip" onClick={() => this.answer(o)}>{o}</button>
             ))}
           </div>
         );
@@ -149,26 +164,28 @@ class LevelPlay extends Component<PlayProps, PlayState> {
                 <button key={o} className={`chip${order.includes(o) ? " n" : ""}`} disabled={order.includes(o)} onClick={() => this.setState({ order: [...order, o] })}>{o}</button>
               ))}
             </div>
-            <div className="card" style={{ minHeight: 56 }}>
-              <div className="eyebrow">Your order</div>
-              <div className="chips" style={{ marginTop: 0 }}>
-                {order.map((o, i) => (
-                  <button key={o} className="chip on" onClick={() => this.setState({ order: order.filter((x) => x !== o) })}>{i + 1}. {o}</button>
-                ))}
-              </div>
+            <div className="slots">
+              {p.answer.map((_, i) => {
+                const v = order[i];
+                return v ? (
+                  <button key={i} className="slot f" onClick={() => this.setState({ order: order.filter((x) => x !== v) })}>{v}</button>
+                ) : (
+                  <div key={i} className="slot">{i + 1}</div>
+                );
+              })}
             </div>
-            <button className="btn block" style={{ marginTop: 12 }} disabled={order.length !== p.answer.length} onClick={() => this.answer(order)}>Throw the switches</button>
+            <button className="btn block" disabled={order.length !== p.answer.length} onClick={() => this.answer(order)}>Throw the switches</button>
           </>
         );
       case "type":
-        return <div style={{ marginTop: 12 }}><PaperTape text={typed} cursor placeholder="Type the code" /></div>;
+        return <PaperTape text={typed} cursor placeholder="Type the code" />;
       case "send":
         return (
           <>
-            <div style={{ marginTop: 12 }}><PaperTape text={typed} pending={pending} placeholder="Your keying prints here" /></div>
-            <div className="row" style={{ marginTop: 10 }}>
-              <button className="btn ghost grow" onClick={() => { this.decoder.reset(); this.setState({ typed: "", pending: "" }); }}>Clear</button>
-              <button className="btn grow" disabled={!typed} onClick={() => this.answer(typed + (this.decoder.pendingCode ? "" : ""))}>Transmit</button>
+            <PaperTape text={typed} pending={pending} placeholder="Your keying prints here" />
+            <div className="row2">
+              <button className="btn ghost" onClick={() => { this.decoder.reset(); this.setState({ typed: "", pending: "" }); }}>Clear</button>
+              <button className="btn" disabled={!typed} onClick={() => this.answer(typed)}>Transmit</button>
             </div>
           </>
         );
@@ -177,46 +194,73 @@ class LevelPlay extends Component<PlayProps, PlayState> {
 
   override render() {
     const { level, store, onExit } = this.props;
-    const { step, oil, playing, shake, done, note } = this.state;
+    const { step, oil, playing, shake, done, note, brief, sure } = this.state;
     const s = store.snapshot.settings;
     const st = this.step;
+    const bar = (
+      <div className="lvbar">
+        <button className={`back${sure ? " sure" : ""}`} onClick={done ? onExit : this.leave} aria-label="Leave this level">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          {done ? "Back" : sure ? "Leave?" : "Exit"}
+        </button>
+        <div className="ttl">
+          <b>{level.title}</b>
+          <span>Level {level.n} · {level.place}</span>
+          {level.steps.length > 1 ? <div className="dots">{level.steps.map((_, i) => <i key={i} className={i <= step ? "on" : ""} />)}</div> : null}
+        </div>
+        <div className="tools">
+          {!done ? <button className="info" onClick={() => this.setState({ brief: !brief })} aria-label="Wren's briefing">i</button> : null}
+          <SignalLamp />
+        </div>
+      </div>
+    );
     if (done) {
       return (
-        <div className="main">
-          <Scene level={level.n} solved={level.steps.length} steps={level.steps.length} open />
-          <div className="card center rise">
-            <div className="eyebrow">Level {level.n} clear</div>
-            <div className="stars" style={{ fontSize: 30 }}>{"★".repeat(done)}{"☆".repeat(3 - done)}</div>
-            <p className="wren" style={{ textAlign: "left", marginTop: 12 }}>{level.win}</p>
-            <button className="btn block" style={{ marginTop: 14 }} onClick={onExit}>Back to the line</button>
+        <>
+          {bar}
+          <div className="main">
+            <Scene level={level.n} solved={level.steps.length} steps={level.steps.length} open />
+            <div className="card fill rise">
+              <div className="eyebrow">Level {level.n} clear</div>
+              <div className="stars" style={{ fontSize: 30 }}>{"★".repeat(done)}{"☆".repeat(3 - done)}</div>
+              <p className="wren" style={{ textAlign: "left" }}>{level.win}</p>
+              <button className="btn block" onClick={onExit}>Back to the line</button>
+            </div>
           </div>
-        </div>
+        </>
       );
     }
     if (!st) return null;
     const p = st.puzzle;
     return (
       <>
+        {bar}
         <div className="main">
           <Scene level={level.n} solved={step} steps={level.steps.length} open={false} />
-          <div className="eyebrow" style={{ marginTop: 12 }}>Level {level.n} · {level.place}{level.steps.length > 1 ? ` · ${step + 1} of ${level.steps.length}` : ""}</div>
-          {step === 0 && !this.state.heard ? <p className="wren">{level.brief}</p> : null}
-          <div className={`card center${shake ? " shake" : ""}`}>
-            <p className="lede" style={{ marginTop: 0, color: "var(--tape)" }}>{p.q}</p>
-            <button className={`lampbtn${playing ? " live" : ""}`} style={{ marginTop: 6 }} onClick={() => this.play(false)} aria-label="Listen to Wren">
-              <span><svg viewBox="0 0 24 24"><path d="M5 3l16 9-16 9z" /></svg></span>
-            </button>
-            <div className="row" style={{ marginTop: 12, justifyContent: "center" }}>
-              <button className="btn ghost" onClick={() => this.play(true)}>Slow replay · lamp oil</button>
-              <span className="stars">{"●".repeat(Math.max(0, 3 - oil))}{"○".repeat(Math.min(3, oil))}</span>
+          {brief ? (
+            <div className="card fill brief rise">
+              <p className="wren">{level.brief}</p>
+              <button className="btn block" onClick={() => this.setState({ brief: false })}>{this.state.heard || step > 0 ? "Back to the line" : "Begin"}</button>
             </div>
-          </div>
-          {note ? <div className="fb bad rise">{note}</div> : null}
-          {this.renderAnswer(p)}
-          <div style={{ height: 8 }} />
+          ) : (
+            <>
+              <div className={`card fill lampcard lg${shake ? " shake" : ""}`}>
+                <p className="q">{p.q}</p>
+                <button className={`lampbtn${playing ? " live" : ""}`} onClick={() => this.play(false)} aria-label="Listen to Wren">
+                  <span><svg viewBox="0 0 24 24"><path d="M5 3l16 9-16 9z" /></svg></span>
+                </button>
+                <div className="row" style={{ justifyContent: "center" }}>
+                  <button className="btn sm ghost" onClick={() => this.play(true)}>Slow replay</button>
+                  <span className="oil" aria-label="Lamp oil left">{[0, 1, 2].map((i) => <i key={i} className={i < oil ? "used" : ""} />)}</span>
+                </div>
+              </div>
+              {note ? <div className="fb bad rise">{note}</div> : null}
+              {this.renderAnswer(p)}
+            </>
+          )}
         </div>
         <div className="dock">
-          {p.kind === "type" ? (
+          {!brief && p.kind === "type" ? (
             <TypewriterKeyboard
               enabled={SETS[p.charset]}
               onKey={(c) => this.setState((x) => ({ typed: (x.typed + c).slice(0, 12) }))}
@@ -225,7 +269,7 @@ class LevelPlay extends Component<PlayProps, PlayState> {
               enterLabel="ENTER"
             />
           ) : null}
-          {p.kind === "send" ? (
+          {!brief && p.kind === "send" ? (
             <MorseKey
               mode={s.mode}
               toneHz={s.toneHz}
@@ -239,34 +283,52 @@ class LevelPlay extends Component<PlayProps, PlayState> {
   }
 }
 
-interface State {
+interface ListProps {
+  store: SaveStore;
+  /** Tells the app a level is open, so it can hide the tab bar and give the level the whole screen. */
+  onImmersive?: (on: boolean) => void;
+}
+
+interface ListState {
   open: LevelSpec | null;
 }
 
-export class StoryScreen extends Component<{ store: SaveStore }, State> {
-  override state: State = { open: null };
+export class StoryScreen extends Component<ListProps, ListState> {
+  override state: ListState = { open: null };
+
+  override componentDidUpdate(_: ListProps, prev: ListState): void {
+    if (!!prev.open !== !!this.state.open) this.props.onImmersive?.(!!this.state.open);
+  }
+
+  override componentWillUnmount(): void {
+    this.props.onImmersive?.(false);
+  }
 
   override render() {
     const { store } = this.props;
     const { open } = this.state;
     if (open) return <LevelPlay key={open.id} level={open} store={store} onExit={() => this.setState({ open: null })} />;
     const solved = store.snapshot.story.solved;
+    const nextIdx = LEVELS.findIndex((l) => !(solved[l.id] ?? 0));
     return (
       <div className="main">
-        <div className="eyebrow">The Dark Line</div>
-        <h2>Ten rooms, one voice</h2>
-        <p className="lede">You are sealed in a flooding signal station. Wren, the station mind, can only reach you through the old telegraph. Listen. Decode. Get out.</p>
-        {LEVELS.map((l, i) => {
-          const prev = i === 0 || (solved[LEVELS[i - 1]?.id ?? ""] ?? 0) > 0;
-          const stars = solved[l.id] ?? 0;
-          return (
-            <button key={l.id} className={`lvl${prev ? "" : " lock"}`} onClick={() => this.setState({ open: l })}>
-              <span className="num">{l.n}</span>
-              <span><b>{l.title}</b><em>{l.place}</em></span>
-              <span className="stars">{stars ? "★".repeat(stars) + "☆".repeat(3 - stars) : prev ? "·" : "🔒"}</span>
-            </button>
-          );
-        })}
+        <div style={{ flex: "none" }}>
+          <div className="eyebrow" style={{ marginBottom: 2 }}>The Dark Line</div>
+          <p className="hint">Sealed in a flooding station with one voice on the line. Choose a room.</p>
+        </div>
+        <div className="grid2">
+          {LEVELS.map((l, i) => {
+            const prev = i === 0 || (solved[LEVELS[i - 1]?.id ?? ""] ?? 0) > 0;
+            const stars = solved[l.id] ?? 0;
+            return (
+              <button key={l.id} className={`tile${prev ? "" : " lock"}${i === nextIdx ? " next" : ""}`} onClick={() => this.setState({ open: l })} aria-label={`Level ${l.n}, ${l.title}${prev ? "" : ", locked"}`}>
+                <span className="num">{String(l.n).padStart(2, "0")}</span>
+                <b>{l.title}</b>
+                <span className="stars">{stars ? "★".repeat(stars) + "☆".repeat(3 - stars) : prev ? "new" : "locked"}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     );
   }

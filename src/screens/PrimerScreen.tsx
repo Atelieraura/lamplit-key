@@ -5,6 +5,7 @@ import { MorseCodec } from "../core/MorseCodec.ts";
 import { Rng } from "../core/Rng.ts";
 import { SaveStore } from "../core/SaveStore.ts";
 import { KochCurriculum } from "../engine/KochCurriculum.ts";
+import { PracticeDeck } from "../engine/PracticeDeck.ts";
 import { ReviewScheduler } from "../engine/ReviewScheduler.ts";
 import { Transmission } from "../engine/Transmission.ts";
 import { Glyph } from "../ui/Glyph.tsx";
@@ -21,6 +22,8 @@ interface State {
   typed: string;
   pending: string;
   flash: { ch: string; kind: "ok" | "no" } | undefined;
+  /** After a miss the right answer is shown for a moment, then the drill moves on to a different character. */
+  reveal: boolean;
   lit: boolean;
   streak: number;
 }
@@ -29,10 +32,11 @@ const syllables = (code: string): string => [...code].map((c, i) => (c === "." ?
 
 /**
  * The Primer: learn each character on the typewriter keyboard, send it on the key, then read it back from its shape.
- * New characters join in Koch order, one at a time, once the set so far is solid.
+ * One screen, no scrolling: a mode switch, a stage card, a slim status line, and the instrument docked below.
  */
 export class PrimerScreen extends Component<{ store: SaveStore }, State> {
   private readonly rng = new Rng();
+  private readonly deck = new PracticeDeck(this.rng.next);
   private koch: KochCurriculum;
   private decoder: KeyerDecoder;
   private timer = 0;
@@ -43,7 +47,7 @@ export class PrimerScreen extends Component<{ store: SaveStore }, State> {
     const d = props.store.snapshot;
     this.koch = new KochCurriculum(d.primer.count);
     this.decoder = new KeyerDecoder(d.settings.keyWpm);
-    this.state = { mode: "learn", sel: "K", target: this.koch.pick(new Map(), Date.now(), this.rng.next), typed: "", pending: "", flash: undefined, lit: false, streak: 0 };
+    this.state = { mode: "learn", sel: "K", target: this.draw(), typed: "", pending: "", flash: undefined, reveal: false, lit: false, streak: 0 };
   }
 
   override componentDidMount(): void {
@@ -56,26 +60,29 @@ export class PrimerScreen extends Component<{ store: SaveStore }, State> {
     Transmission.stop();
   }
 
-  private get settings() {
-    return this.props.store.snapshot.settings;
+  private draw(): string {
+    const items = new Map(Object.entries(this.props.store.snapshot.primer.items));
+    return this.deck.draw(this.koch.active, items, Date.now(), this.koch.newest);
   }
 
   private play(ch: string): void {
-    const s = this.settings;
+    const s = this.props.store.snapshot.settings;
     this.setState({ lit: true });
     const ms = Transmission.play(ch, { charWpm: 12, effWpm: 12, mode: s.mode, toneHz: s.toneHz });
     window.setTimeout(() => this.setState({ lit: false }), ms + 400);
   }
 
   private setMode(mode: Mode): void {
+    window.clearTimeout(this.flashTimer);
     this.decoder.reset();
-    this.setState({ mode, typed: "", pending: "", flash: undefined }, () => (mode !== "learn" ? this.nextTarget() : undefined));
+    this.setState({ mode, typed: "", pending: "", flash: undefined, reveal: false }, () => {
+      if (mode !== "learn") this.nextTarget();
+    });
   }
 
   private nextTarget(): void {
-    const items = new Map(Object.entries(this.props.store.snapshot.primer.items));
-    this.setState({ target: this.koch.pick(items, Date.now(), this.rng.next), typed: "", pending: "" });
     this.decoder.reset();
+    this.setState({ target: this.draw(), typed: "", pending: "", flash: undefined, reveal: false });
   }
 
   private grade(ch: string, ok: boolean): void {
@@ -90,18 +97,23 @@ export class PrimerScreen extends Component<{ store: SaveStore }, State> {
       }
     });
     HapticsService.shared.fire(ok ? "success" : "error");
-    this.setState({ flash: { ch, kind: ok ? "ok" : "no" }, streak: ok ? this.state.streak + 1 : 0 });
     window.clearTimeout(this.flashTimer);
-    this.flashTimer = window.setTimeout(() => {
-      this.setState({ flash: undefined });
-      if (ok) this.nextTarget();
-    }, ok ? 650 : 900);
+    if (ok) {
+      this.setState({ flash: { ch, kind: "ok" }, streak: this.state.streak + 1 });
+      this.flashTimer = window.setTimeout(() => this.nextTarget(), 650);
+    } else {
+      // show the right answer and play it, then move on to a different character; the miss comes back a few cards later
+      this.deck.requeue(ch);
+      this.setState({ flash: { ch, kind: "no" }, reveal: true, streak: 0 });
+      this.play(ch);
+      this.flashTimer = window.setTimeout(() => this.nextTarget(), 1900);
+    }
   }
 
   private handle(events: ReturnType<KeyerDecoder["tick"]>): void {
     for (const e of events) {
       if (e.type === "symbol") this.setState({ pending: e.pending });
-      if (e.type === "char" && this.state.mode === "send") {
+      if (e.type === "char" && this.state.mode === "send" && !this.state.flash) {
         this.setState({ typed: e.char, pending: "" });
         this.grade(this.state.target, e.char === this.state.target);
       }
@@ -109,53 +121,63 @@ export class PrimerScreen extends Component<{ store: SaveStore }, State> {
   }
 
   private onKey = (ch: string): void => {
-    const { mode, target } = this.state;
+    const { mode, target, flash } = this.state;
     if (mode === "learn") {
       this.setState({ sel: ch });
       this.play(ch);
-    } else if (mode === "read") {
-      if (!this.state.flash) this.grade(target, ch === target);
+    } else if (mode === "read" && !flash) {
+      this.grade(target, ch === target);
     }
   };
 
   override render() {
-    const { mode, sel, target, typed, pending, flash, lit, streak } = this.state;
+    const { mode, sel, target, typed, pending, flash, reveal, lit, streak } = this.state;
     const d = this.props.store.snapshot;
     const s = d.settings;
     const shown = mode === "learn" ? sel : target;
     const code = MorseCodec.encodeChar(shown) ?? "";
     const enabled = mode === "learn" ? undefined : new Set(this.koch.active);
     const total = KochCurriculum.ORDER.length;
+    const hideLetter = mode === "read" && !flash; // reading drill: the shape is the question
+    const hint =
+      mode === "learn" ? syllables(code)
+      : reveal ? `It was ${target}. It will come back soon.`
+      : flash?.kind === "ok" ? "Clean."
+      : mode === "send" ? "Send this letter on the key."
+      : "Which letter is this? Tap its key.";
     return (
       <>
         <div className="main">
-          <div className="eyebrow">The Primer</div>
-          <h2>Learn the alphabet</h2>
-          <p className="lede">Every character is a rhythm of short and long. Tap a key to hear it, then send it, then read it.</p>
-          <div className="seg" style={{ marginTop: 14 }}>
-            {(["learn", "send", "read"] as const).map((m) => (
-              <button key={m} className={mode === m ? "on" : ""} onClick={() => this.setMode(m)}>{m}</button>
-            ))}
-          </div>
-          <div className={`card center${flash?.kind === "no" ? " shake" : ""}`}>
-            <div className="say-big">{mode === "send" && !flash ? target : shown}</div>
-            <div style={{ minHeight: 30 }}>
-              {mode !== "read" || flash ? <Glyph code={code} big lit={lit} /> : <span className="lede">Which character is this? <Glyph code={code} big /></span>}
+          <div className="topline">
+            <div className="seg">
+              {(["learn", "send", "read"] as const).map((m) => (
+                <button key={m} className={mode === m ? "on" : ""} onClick={() => this.setMode(m)}>{m}</button>
+              ))}
             </div>
-            {mode === "read" && !flash ? <div style={{ marginTop: 10 }}><Glyph code={code} big /></div> : null}
-            <p className="lede">{mode === "learn" ? syllables(code) : mode === "send" ? "Send this character on the key." : "Tap the matching key."}</p>
-            {mode === "learn" ? <button className="btn ghost" style={{ marginTop: 10 }} onClick={() => this.play(sel)}>Hear it again</button> : null}
           </div>
-          {mode === "send" ? <div style={{ marginTop: 12 }}><PaperTape text={typed} pending={pending} placeholder="Your keying prints here" /></div> : null}
-          {mode !== "learn" ? (
-            <div className="stat">
-              <div><b>{streak}</b><span>Streak</span></div>
-              <div><b>{this.koch.count}</b><span>Characters</span></div>
-              <div><b>{Math.round(this.decoder.wpm)}</b><span>Your wpm</span></div>
-            </div>
-          ) : null}
+          <div className={`card fill${flash?.kind === "no" ? " shake" : ""}`}>
+            {hideLetter ? <Glyph code={code} huge /> : (
+              <>
+                <div className="say-big">{shown}</div>
+                <Glyph code={code} big lit={lit || reveal} />
+              </>
+            )}
+            <p className="hint" style={{ color: reveal ? "var(--bad)" : undefined }}>{hint}</p>
+            {mode === "learn" ? <button className="btn sm ghost" onClick={() => this.play(sel)}>Hear it again</button> : null}
+          </div>
+          {mode === "send" ? <PaperTape text={typed} pending={pending} placeholder="Your keying prints here" /> : null}
+          <div className="hud">
+            {mode === "learn" ? (
+              <span><b>{this.koch.count}</b>of {total} letters unlocked</span>
+            ) : (
+              <>
+                <span><b>{streak}</b>streak</span>
+                <span><b>{this.koch.count}</b>of {total}</span>
+                {mode === "send" ? <span><b>{Math.round(this.decoder.wpm)}</b>wpm</span> : null}
+              </>
+            )}
+          </div>
           <div className="bar"><i style={{ width: `${(this.koch.count / total) * 100}%` }} /></div>
-          <p className="lede" style={{ fontSize: 12 }}>{this.koch.count} of {total} characters unlocked. A new one arrives after 20 answers at 90 percent.</p>
         </div>
         <div className="dock">
           {mode === "send" ? (

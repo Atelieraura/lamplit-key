@@ -86,49 +86,48 @@ export class EarScreen extends Component<{ store: SaveStore }, State> {
     return (
       <>
         <div className="main">
-          <div className="eyebrow">Ear training</div>
-          <h2>{def.name}</h2>
-          <p className="lede">{def.blurb}</p>
-          <div className="chips" style={{ marginTop: 10 }}>
-            {STAGES.map((st, i) => {
-              const open = EarSession.unlocked(d, i);
-              return (
-                <button key={st.name} className={`chip${i === stage ? " on" : ""}${open ? "" : " n"}`} disabled={!open} onClick={() => this.begin(i)}>
-                  {i + 1}
-                </button>
-              );
-            })}
+          <div className="topline">
+            <div className="chips">
+              {STAGES.map((st, i) => {
+                const open = EarSession.unlocked(d, i);
+                return (
+                  <button key={st.name} className={`chip${i === stage ? " on" : ""}${open ? "" : " n"}`} style={{ minHeight: 34, minWidth: 38, padding: "0 12px" }} disabled={!open} onClick={() => this.begin(i)} aria-label={`Stage ${i + 1}, ${st.name}`}>
+                    {i + 1}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="hud" style={{ marginLeft: "auto" }}><span><b>{count}</b>heard</span></div>
           </div>
-          <div className="card center">
+          <div style={{ flex: "none" }}>
+            <div className="eyebrow" style={{ marginBottom: 2 }}>{def.name}</div>
+            <p className="hint blurb">{def.blurb}</p>
+          </div>
+          <div className="card fill lampcard">
             <button className={`lampbtn${playing ? " live" : ""}`} onClick={this.listen} aria-label="Listen" disabled={!trial}>
               <span>
                 <svg viewBox="0 0 24 24"><path d="M5 3l16 9-16 9z" /></svg>
               </span>
             </button>
-            <p className="lede">{heard ? "Tap the lamp to hear it again." : "Tap the lamp and listen."}</p>
+            <p className="hint">{heard ? "Tap the lamp to hear it again." : "Tap the lamp and listen."}</p>
           </div>
-          {stage > 0 ? <div style={{ marginTop: 12 }}><PaperTape text={typed} cursor={!outcome} placeholder="Type what you heard" /></div> : null}
+          {stage > 0 ? <PaperTape text={typed} cursor={!outcome} placeholder="Type what you heard" /> : null}
           {outcome && trial ? (
-            <div className={`fb rise ${outcome.ok ? "good" : "bad"}`}>
-              <b>{outcome.ok ? "Clean copy." : "Not quite."}</b> It was <b>{outcome.expected}</b>.
-              {stage === 1 ? <div style={{ marginTop: 6 }}><Glyph code={MorseCodec.encodeChar(outcome.expected) ?? ""} /></div> : null}
-              {outcome.unlocked ? <div style={{ marginTop: 6 }}>New letter unlocked: <b>{outcome.unlocked}</b></div> : null}
-              <div style={{ marginTop: 10 }}>
-                <button className="btn" onClick={() => this.begin(stage)}>Next</button>
+            <div className={`fb rise ${outcome.ok ? "good" : "bad"}`} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <b>{outcome.ok ? "Clean copy." : "Not quite."}</b> It was <b>{outcome.expected}</b>
+                {stage === 1 ? <> <Glyph code={MorseCodec.encodeChar(outcome.expected) ?? ""} /></> : null}
+                {outcome.unlocked ? <div>New letter unlocked: <b>{outcome.unlocked}</b></div> : null}
               </div>
+              <button className="btn sm" onClick={() => this.begin(stage)}>Next</button>
             </div>
           ) : null}
-          <div className="stat">
-            <div><b>{count}</b><span>This session</span></div>
-            <div><b>{trial ? trial.spec.charWpm : 12}</b><span>Char wpm</span></div>
-            <div><b>{stage === 1 ? this.session.kochCount : d.ear.tally[stage] ?? 0}</b><span>{stage === 1 ? "Letters" : "Right"}</span></div>
-          </div>
         </div>
         <div className="dock">
           {stage === 0 ? (
-            <div className="kb row" style={{ gap: 12, padding: 14 }}>
-              <button className="btn red grow" style={{ minHeight: 64 }} onClick={() => this.submit("E")}>Short is no</button>
-              <button className="btn grow" style={{ minHeight: 64 }} onClick={() => this.submit("T")}>Long is yes</button>
+            <div className="kb row" style={{ gap: 12, padding: "12px 14px" }}>
+              <button className="btn red grow" style={{ minHeight: 60 }} onClick={() => this.submit("E")}>Short is no</button>
+              <button className="btn grow" style={{ minHeight: 60 }} onClick={() => this.submit("T")}>Long is yes</button>
             </div>
           ) : (
             <TypewriterKeyboard
