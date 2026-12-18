@@ -32,11 +32,16 @@ async def one(pw, seed, slow=False, drop_l01=False):
         await route.continue_()
     await pg.route("**/*.m4a", handler)
     await pg.goto(URL); await pg.get_by_text("Light the lamp").click(); await pg.wait_for_timeout(rnd.choice([200,1500]))
-    async def tab(n): await pg.locator(".tab", has_text=n).click()
+    async def tab(n):
+        # inside a level the tab bar is hidden, so leave through the level's own Exit button first
+        for _ in range(2):
+            if await pg.locator(".lvbar .back").count():
+                await pg.locator(".lvbar .back").click(); await pg.wait_for_timeout(120)
+        await pg.locator(".tab", has_text=n).click()
     async def toggle(): await tab("Desk"); await pg.locator(".toggle", has_text="Music").first.locator("button").click()
     async def level(): 
         await tab("The Line")
-        if await pg.locator(".lvl").count(): await pg.locator(".lvl").first.click()
+        if await pg.locator(".tile").count(): await pg.locator(".tile").first.click()
     for _ in range(26):
         r=rnd.random()
         try:
