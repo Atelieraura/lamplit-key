@@ -89,7 +89,7 @@ h2 { font-size: 26px; line-height: 1.1; color: var(--tape); }
 .tk.down .cap { transform: translateY(5px) scale(0.965); box-shadow: 0 0 0 3px var(--brass), 0 0 0 4.5px var(--brass-lo), 0 1px 0 4px #2a1c0c, 0 2px 4px rgba(0, 0, 0, 0.5); transition-duration: 50ms; }
 .tk.down .stem { transform: scaleY(0.45); transition-duration: 50ms; }
 .tk.down .lev { transform: rotate(7deg); transition-duration: 50ms; }
-.tk.hint .cap { background: radial-gradient(circle at 38% 30%, #ffe9bd, var(--lamp) 70%); }
+.tk.sel .cap { background: radial-gradient(circle at 38% 30%, #ffe9bd, var(--lamp) 70%); }
 .tk.dead .cap { background: radial-gradient(circle at 38% 30%, #5a4a38, #3b2e21); color: #6d5c46; box-shadow: 0 0 0 3px #5a4a30, 0 0 0 4.5px #3a2c18, 0 5px 0 4px #1b120c; }
 .tk.ok .cap { background: radial-gradient(circle at 38% 30%, #dff0c8, var(--good) 70%); }
 .tk.no .cap { background: radial-gradient(circle at 38% 30%, #f6c8bf, var(--bad) 70%); }
@@ -157,7 +157,7 @@ h2 { font-size: 26px; line-height: 1.1; color: var(--tape); }
    ====================================================================================================== */
 :root {
   --kh: clamp(36px, 5.4dvh, 46px);
-  --lamp: clamp(72px, 11.5dvh, 106px);
+  --lamp-size: clamp(72px, 11.5dvh, 106px); /* the lamp button size. Never name this --lamp: that is the amber colour */
 }
 .hdr { padding: 6px 16px 2px; }
 .brand { font-size: 18px; }
@@ -189,7 +189,7 @@ h2 { font-size: 26px; line-height: 1.1; color: var(--tape); }
 .tape .txt { font-size: 20px; min-height: 24px; padding-top: 5px; }
 .tape .pend { min-height: 14px; }
 
-.lampbtn { width: var(--lamp); height: var(--lamp); }
+.lampbtn { width: var(--lamp-size); height: var(--lamp-size); }
 .lampbtn::before { inset: 11%; }
 .lampbtn span { width: 46%; height: 46%; }
 .lampbtn svg { width: 40%; height: 40%; }
@@ -249,8 +249,8 @@ h2 { font-size: 26px; line-height: 1.1; color: var(--tape); }
 .tile .stars { color: var(--lamp); }
 .tile.lock .stars { color: var(--faint); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; }
 .lampbtn { flex: none; }
-.lampcard { min-height: calc(var(--lamp) + 30px); }
-.lampcard.lg { min-height: calc(var(--lamp) + 118px); }
+.lampcard { min-height: calc(var(--lamp-size) + 30px); }
+.lampcard.lg { min-height: calc(var(--lamp-size) + 118px); }
 @media (max-height: 700px) { .blurb { display: none; } }
 .glyph.huge { gap: 14px; }
 .glyph.huge i { height: clamp(18px, 3.6dvh, 30px); border-radius: 15px; }
