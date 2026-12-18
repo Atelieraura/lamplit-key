@@ -45,7 +45,7 @@ class KeyCap extends Component<CapProps> {
 
   override render() {
     const { ch, label, wide, dead, hint, flash, code } = this.props;
-    const cls = ["tk", wide ? "wide" : "", dead ? "dead" : "", hint ? "hint" : "", flash ?? ""].filter(Boolean).join(" ");
+    const cls = ["tk", wide ? "wide" : "", dead ? "dead" : "", hint ? "sel" : "", flash ?? ""].filter(Boolean).join(" ");
     return (
       <div className={cls} ref={this.el} role="button" aria-label={label ?? ch} aria-disabled={dead || undefined}>
         <div className="lev" />
