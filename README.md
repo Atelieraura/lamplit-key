@@ -27,6 +27,12 @@ Live at `https://atelieraura.github.io/lamplit-key/` once deployed from the Atel
 1. Push to `main` in the `lamplit-key` repo of the Atelieraura org.
 2. Settings, Pages, Source: GitHub Actions. The workflow in `.github/workflows/pages.yml` builds and publishes.
 
+## Quality checks
+
+- `tools/qa/layout_check.py` opens every screen at three phone sizes and fails if anything would need scrolling.
+- `tools/qa/music_invariants.py` stress tests the music rules (one track at a time, music off means silence).
+  Both need `pip install playwright && playwright install chromium` and a running `npx vite preview`.
+
 ## Upload checklist
 
 The deploy only works if these are all in the repo (`npm run check:assets` verifies them and fails the build if not):

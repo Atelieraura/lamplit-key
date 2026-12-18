@@ -16,6 +16,8 @@ interface State {
   ready: boolean;
   lighting: boolean;
   error: string;
+  /** True while a level is open: the tab bar and brand header give way to the level's own bar. */
+  immersive: boolean;
 }
 
 const ICONS: Record<Tab, ReactNode> = {
@@ -27,7 +29,7 @@ const ICONS: Record<Tab, ReactNode> = {
 const LABELS: Record<Tab, string> = { primer: "Primer", ear: "Ear", line: "The Line", desk: "Desk" };
 
 export class App extends Component<object, State> {
-  override state: State = { tab: "primer", ready: false, lighting: false, error: "" };
+  override state: State = { tab: "primer", ready: false, lighting: false, error: "", immersive: false };
   private readonly store = SaveStore.shared;
   private off: (() => void) | null = null;
 
@@ -75,27 +77,27 @@ export class App extends Component<object, State> {
   };
 
   override render() {
-    const { tab, ready, lighting, error } = this.state;
+    const { tab, ready, lighting, error, immersive } = this.state;
     return (
-      <div className="app">
-        <header className="hdr">
+      <div className={`app${immersive ? " immersive" : ""}`}>
+        {immersive ? null : <header className="hdr">
           <div className="brand">Lamplit Key<small>Learn to hear it</small></div>
           <SignalLamp />
-        </header>
+        </header>}
         {ready ? (
           <>
             {tab === "primer" ? <PrimerScreen store={this.store} /> : null}
             {tab === "ear" ? <EarScreen store={this.store} /> : null}
-            {tab === "line" ? <StoryScreen store={this.store} /> : null}
+            {tab === "line" ? <StoryScreen store={this.store} onImmersive={(on) => this.setState({ immersive: on })} /> : null}
             {tab === "desk" ? <DeskScreen store={this.store} /> : null}
-            <nav className="tabs" aria-label="Sections">
+            {immersive ? null : <nav className="tabs" aria-label="Sections">
               {(Object.keys(ICONS) as Tab[]).map((t) => (
                 <button key={t} className={`tab${tab === t ? " on" : ""}`} onClick={() => this.setState({ tab: t })}>
                   {ICONS[t]}
                   {LABELS[t]}
                 </button>
               ))}
-            </nav>
+            </nav>}
           </>
         ) : (
           <div className="intro">
