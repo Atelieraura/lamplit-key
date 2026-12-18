@@ -15,7 +15,7 @@ export class Scene extends Component<Props> {
     const pressure = Math.min(1, level / 10) * 0.55 + 0.15;
     const water = 150 - 150 * Math.max(0.1, pressure - (solved / Math.max(1, steps)) * 0.18);
     return (
-      <svg className="scene" viewBox="0 0 360 150" role="img" aria-label={`Sealed station room, level ${level}`}>
+      <svg className="scene" viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" role="img" aria-label={`Sealed station room, level ${level}`}>
         <defs>
           <linearGradient id="sc-wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a1c12" /><stop offset="1" stopColor="#120b07" /></linearGradient>
           <radialGradient id="sc-lamp" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stopColor="#ffb454" stopOpacity="0.7" /><stop offset="1" stopColor="#ffb454" stopOpacity="0" /></radialGradient>
